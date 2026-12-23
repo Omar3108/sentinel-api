@@ -1,0 +1,107 @@
+spring:
+  application:
+    name: sentinel-api
+  config:
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:sentinel}}
+    username: ${POSTGRES_USER:sentinel}
+    password: ${POSTGRES_PASSWORD:sentinel_dev_pass}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:sentinel}
+    password: ${RABBITMQ_PASSWORD:sentinel_dev_pass}
+
+  ai:
+    openai:
+      api-key: ${GEMINI_API_KEY:${GROQ_API_KEY:dummy-local-key}}
+      base-url: ${AI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
+      chat:
+        completions-path: ${AI_COMPLETIONS_PATH:/chat/completions}
+        options:
+          model: ${AI_CHAT_MODEL:gemini-flash-lite-latest}
+          temperature: 0.0
+      embedding:
+        embeddings-path: ${AI_EMBEDDINGS_PATH:/embeddings}
+        options:
+          model: ${AI_EMBEDDING_MODEL:gemini-embedding-001}
+          dimensions: 768
+
+server:
+  port: ${SERVER_PORT:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  tracing:
+    sampling:
+      probability: ${OTEL_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+      export:
+        enabled: ${OTEL_EXPORT_ENABLED:false}
+
+resilience4j:
+  timelimiter:
+    instances:
+      pageFetcher:
+        timeout-duration: 5s
+        cancel-running-future: true
+  retry:
+    instances:
+      pageFetcher:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2.0
+        ignore-exceptions:
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+  circuitbreaker:
+    instances:
+      pageFetcher:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 4
+        minimum-number-of-calls: 4
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 2
+
+sentinel:
+  rate-limit:
+    scan-capacity: ${SCAN_RATE_LIMIT_CAPACITY:5}
+    scan-refill-seconds: ${SCAN_RATE_LIMIT_REFILL_SECONDS:60}
+  minio:
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    access-key: ${MINIO_ROOT_USER:sentinel_minio}
+    secret-key: ${MINIO_ROOT_PASSWORD:sentinel_minio_pass}
+    bucket: ${MINIO_BUCKET:sentinel-snapshots}
+  ai:
+    enabled: ${SENTINEL_AI_ENABLED:true}
+    max-snapshot-chars: ${SENTINEL_AI_MAX_CHARS:6000}
+  telegram:
+    enabled: ${SENTINEL_TELEGRAM_ENABLED:true}
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    chat-id: ${TELEGRAM_CHAT_ID:}
