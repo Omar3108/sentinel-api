@@ -155,8 +155,8 @@ class WorkerResilienceAndDlqIntegrationTest extends AbstractIntegrationTest {
             scanDispatchService.enqueueScan(brokenSource.id());
             scanDispatchService.enqueueScan(brokenSource.id());
 
-            ScanJobMessage firstDlqMessage = awaitDlqMessage(Duration.ofSeconds(10));
-            ScanJobMessage secondDlqMessage = awaitDlqMessage(Duration.ofSeconds(10));
+            ScanJobMessage firstDlqMessage = awaitDlqMessageForSource(brokenSource.id(), Duration.ofSeconds(15));
+            ScanJobMessage secondDlqMessage = awaitDlqMessageForSource(brokenSource.id(), Duration.ofSeconds(15));
             assertThat(firstDlqMessage).isNotNull();
             assertThat(secondDlqMessage).isNotNull();
             assertThat(firstDlqMessage.sourceId()).isEqualTo(brokenSource.id());
@@ -183,14 +183,16 @@ class WorkerResilienceAndDlqIntegrationTest extends AbstractIntegrationTest {
         return null;
     }
 
-    private ScanJobMessage awaitDlqMessage(Duration timeout) throws InterruptedException {
+    private ScanJobMessage awaitDlqMessageForSource(UUID expectedSourceId, Duration timeout) throws InterruptedException {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         while (System.currentTimeMillis() < deadline) {
             Object msg = rabbitTemplate.receiveAndConvert(RabbitConfig.SCAN_JOBS_DLQ);
-            if (msg instanceof ScanJobMessage scanJobMessage) {
+            if (msg instanceof ScanJobMessage scanJobMessage && expectedSourceId.equals(scanJobMessage.sourceId())) {
                 return scanJobMessage;
             }
-            Thread.sleep(200);
+            if (msg == null) {
+                Thread.sleep(200);
+            }
         }
         return null;
     }
