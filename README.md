@@ -114,6 +114,29 @@ mvn test -Dtest=AiEvalSuiteTest
 
 ---
 
+## Pruebas de Carga y Benchmarks (`k6`)
+
+El directorio [load-tests/](load-tests/README.md) incluye dos scripts reproducibles con **Grafana k6** (ejecutables vía Docker sin instalar `k6`):
+
+- **[digest-cache-benchmark.js](load-tests/digest-cache-benchmark.js):** compara latencia P50/P95/P99 de `GET /api/v1/alerts/digest` en **Cache Miss (PostgreSQL)** vs. **Cache Hit (Redis Cache-Aside)** bajo concurrencia.
+- **[rate-limit-burst.js](load-tests/rate-limit-burst.js):** lanza una ráfaga concurrente de 15 peticiones a `POST /api/v1/sources/{id}/scan` validando que **Bucket4j + Redis** permita exactamente `5` (`202 Accepted`) y rechace `10` (`429 Too Many Requests` + `Retry-After` + `ProblemDetail`).
+
+```powershell
+Get-Content load-tests\digest-cache-benchmark.js -Raw | docker run --rm -i `
+  --add-host=host.docker.internal:host-gateway `
+  -e BASE_URL=http://host.docker.internal:8081 `
+  grafana/k6 run -
+```
+
+### Resultados medidos en local (Docker Compose + `grafana/k6`)
+
+| Escenario | Carga | Throughput / Resultado | Latencia (avg / P95) | Checks |
+| --- | --- | --- | --- | --- |
+| `GET /api/v1/alerts/digest` (Cache-Aside Redis + PostgreSQL) | 15–25 VUs · 30s | **145,184 reqs (~4,509 req/s)** · `0.00%` errores | **4.02 ms / 6.88 ms** (cache hit) · **3.96 ms / 7.85 ms** (cache miss) | `100.00%` |
+| `POST /api/v1/sources/{id}/scan` (Bucket4j + Redis Rate Limit) | 5 VUs · ráfaga 15 reqs | **5** `202 Accepted` · **10** `429 Too Many Requests` (`Retry-After` + `ProblemDetail`) | **28.88 ms / 74.73 ms** | `100.00%` |
+
+---
+
 ## Práctica Cloud con Terraform + LocalStack y Despliegue Gratis
 
 Consulta la guía detallada paso a paso en [docs/cloud-deploy-guide.md](docs/cloud-deploy-guide.md) para:
